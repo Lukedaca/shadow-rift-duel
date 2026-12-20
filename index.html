@@ -21,6 +21,10 @@
       <symbol id="swords" viewBox="0 0 24 24">
         <path d="M3 2l4 1 12 13-3 3L3 6zm18 0-4 1-4 5 3 3 5-5zM3 21l5-5m13 5-5-5M4 13l7 7m9-7-7 7M7 16l3-3" />
       </symbol>
+      <symbol id="sliders" viewBox="0 0 24 24">
+        <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9" />
+        <circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="10" cy="18" r="2" />
+      </symbol>
       <symbol id="volume" viewBox="0 0 24 24">
         <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
       </symbol>
@@ -45,6 +49,9 @@
             <small>Beta 2.0</small>
           </div>
           <div class="tools">
+            <button id="mix" title="Nastavení zvuku" aria-label="Nastavení zvuku">
+              <svg><use href="#sliders" /></svg>
+            </button>
             <button id="sound" aria-label="Zvuk">
               <svg><use href="#volume" /></svg>
             </button>

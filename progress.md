@@ -180,3 +180,9 @@ Original prompt: Vytvoř originální bojovou hru ve stylu mortal kombat, stáhn
 - Added twelve more drawn poses per character, distance-based strides, separate ground and air kicks, recovery, dash, recoil and knockout landing. Attack timing and damage stay unchanged.
 - Layered six local CC0 samples with synthesized air, resonances, stereo placement and a short reflection. Dash and footsteps now have separate simulation events.
 - Validated all 11 combat tests, browser tournament/rollback to menu, touch controls and 16 offline stereo effect renders plus silence on mute. Speaker/headphone listening and human playtesting remain outside the automated checks.
+
+### Arena audio remix
+
+- Replaced the beta's tick-based tones with three original stereo scores, 45 effect cues and a recorded English announcer. The classic game keeps its own audio. Sources and licenses are listed in CREDITS.md.
+- Added persistent effect, announcer and music levels, a short audition in the sound menu, and resuming the score at the paused position. Keyboard M still toggles all sound.
+- Passed 11 combat tests, desktop tournament and touch/legacy smoke tests. Chromium decoded all 59 cues, ran a live preview and rendered 23 stereo checks for effects, score, overlapping impacts and silence. Hardware listening remains unverified.

@@ -328,6 +328,43 @@ h3 {
   align-items: center;
   margin: 1em auto;
 }
+.mixer {
+  width: min(100%, 470px);
+  margin: 0 auto;
+  text-align: left;
+}
+.mixer label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 4.5em 1fr 3em;
+  gap: 0.6em;
+  padding: clamp(4px, 1.4vh, 16px) 0;
+  border-bottom: 1px solid #fff3da35;
+}
+.mixer input {
+  width: 100%;
+  min-width: 0;
+  accent-color: #fa422b;
+  height: 28px;
+  margin: 0;
+  cursor: pointer;
+}
+.mixer output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 440px) {
+  header .tools {
+    gap: 4px;
+  }
+  header .brand {
+    font-size: 0.95em;
+    gap: 5px;
+  }
+  header .brand small {
+    display: none;
+  }
+}
 .tabs {
   gap: 0;
 }

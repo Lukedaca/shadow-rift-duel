@@ -1,212 +1,226 @@
 "use strict";
 
-// Synthesize the short transients locally. The recorded blows supply texture even at low volume.
-class ArenaSound {
-  constructor(context) {
-    this.ctx = context;
-    this.samples = {};
-    this.variant = 0;
-    this.master = context.createGain();
-    this.master.gain.value = 0.68;
-    this.master.connect(context.destination);
+const mixDefaults = { effects: 90, voice: 79, music: 52 };
+const mixKey = "rift.audio.v1";
 
-    this.mix = context.createDynamicsCompressor();
-    this.mix.threshold.value = -12;
-    this.mix.knee.value = 9;
-    this.mix.ratio.value = 7;
-    this.mix.attack.value = 0.002;
-    this.mix.release.value = 0.13;
-    this.mix.connect(this.master);
-    // One quiet reflection. No feedback loop and no tail on interface clicks.
-    this.room = context.createDelay(0.2);
-    this.room.delayTime.value = 0.084;
-    const damp = context.createBiquadFilter(),
-      reflection = context.createGain();
-    damp.frequency.value = 2900;
-    reflection.gain.value = 0.115;
-    this.room.connect(damp).connect(reflection).connect(this.mix);
-    this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const wave = this.noise.getChannelData(0);
-    // A separate stream keeps sound variation independent of CPU decisions.
-    let seed = 38455;
-    for (let i = 0; i < wave.length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      wave[i] = seed / 2147483648 - 1;
+function readMix() {
+  const values = { ...mixDefaults, muted: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem(mixKey));
+    for (const key of Object.keys(mixDefaults)) {
+      if (Number.isFinite(saved?.[key])) values[key] = Math.max(0, Math.min(100, saved[key]));
+    }
+    values.muted = saved?.muted === true;
+  } catch {
+    // A blocked or invalid localStorage entry should never prevent a duel.
+  }
+  return values;
+}
+
+class ArenaSound {
+  constructor(ctx, mix) {
+    this.ctx = ctx;
+    this.active = new Set();
+    this.clips = new Map();
+    this.indices = {};
+    this.generation = 0;
+    this.offset = 0;
+    this.arena = 0;
+    this.master = ctx.createGain();
+    this.master.gain.value = mix.muted ? 0 : 1;
+    this.master.connect(ctx.destination);
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -10;
+    compressor.knee.value = 8;
+    compressor.ratio.value = 8;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.15;
+    compressor.connect(this.master);
+    this.bus = {};
+    for (const key of Object.keys(mixDefaults)) {
+      this.bus[key] = ctx.createGain();
+      this.bus[key].gain.value = mix[key] / 100;
+      this.bus[key].connect(compressor);
+    }
+    this.duck = ctx.createGain();
+    this.duck.connect(this.bus.music);
+    this.ready = Promise.allSettled([this.bank("combat"), this.bank("voice")]);
+  }
+
+  async fetchFile(file) {
+    const response = await fetch("assets/audio/arena/" + file);
+    if (!response.ok) throw new Error(file + " " + response.status);
+    if (file.endsWith(".json")) return response.json();
+    return this.ctx.decodeAudioData(await response.arrayBuffer());
+  }
+
+  async bank(name) {
+    const [audio, cues] = await Promise.all([this.fetchFile(name + ".mp3"), this.fetchFile(name + ".json")]);
+    for (const [id, [offset, duration]] of Object.entries(cues)) {
+      this.clips.set(id, { audio, offset, duration, bus: name === "voice" ? "voice" : "effects" });
     }
   }
-  async load() {
-    const keys = ["land", "block", "hit-light-a", "hit-light-b", "hit-heavy-a", "hit-heavy-b"];
-    await Promise.allSettled(
-      keys.map(async (key) => {
-        const response = await fetch("assets/audio/runtime/sfx/" + key + ".wav");
-        if (response.ok) this.samples[key] = await this.ctx.decodeAudioData(await response.arrayBuffer());
-      }),
-    );
+
+  setLevel(key, value) {
+    this.bus[key].gain.setTargetAtTime(value / 100, this.ctx.currentTime, 0.012);
   }
-  mute(value) {
-    this.muted = value;
-    this.master.gain.setTargetAtTime(value ? 0 : 0.68, this.ctx.currentTime, 0.005);
+
+  mute(muted) {
+    this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.006);
   }
-  tone(from, to, length, volume = 0.2, type = "sine", delay = 0, target = this.mix) {
-    if (this.muted) return;
-    const ctx = this.ctx,
-      t = ctx.currentTime + delay,
-      source = ctx.createOscillator(),
-      amp = ctx.createGain();
-    source.type = type;
-    source.frequency.setValueAtTime(from, t);
-    source.frequency.exponentialRampToValueAtTime(to, t + length);
-    amp.gain.setValueAtTime(0.0001, t);
-    amp.gain.linearRampToValueAtTime(volume, t + 0.004);
-    amp.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    source.connect(amp).connect(target);
-    source.start(t);
-    source.stop(t + length);
+
+  // Load only the selected arena's score. Keep the decoded track for rematches.
+  prepare(arena) {
+    if (this.track?.arena !== arena) {
+      const buffer = this.fetchFile("arena" + arena + ".mp3").catch(() => {
+        if (this.track?.buffer === buffer) this.track = null;
+        return null;
+      });
+      this.track = { arena, buffer };
+    }
+    return this.track.buffer;
   }
-  play(kind, p, data) {
-    if (this.muted) return;
-    const ctx = this.ctx,
-      now = ctx.currentTime;
-    const output = ctx.createStereoPanner();
-    const pan = (x) => Math.max(-0.7, Math.min(0.7, (x - 640) / 920));
-    output.pan.value = p ? pan(p.x) : 0;
-    output.connect(this.mix);
-    output.connect(this.room);
-    const rate = [0.94, 1.14, 0.79, 1.03][p?.id] ?? 1;
-    const variant = this.variant++ % 5;
-    const tone = (a, b, d, v, delay = 0, type = "sine") => this.tone(a, b, d, v, type, delay, output);
-    const sample = (key, vol, pitch = 1, delay = 0) => {
-      if (!this.samples[key]) return;
-      const src = ctx.createBufferSource(),
-        amp = ctx.createGain();
-      src.buffer = this.samples[key];
-      src.playbackRate.value = pitch * (0.96 + variant * 0.02);
-      amp.gain.value = vol;
-      src.connect(amp).connect(output);
-      src.start(now + delay);
-    };
-    // Sweep a band of noise through cloth, air and impact frequencies.
-    const air = (from, to, d, v, attack = 0.012, delay = 0, q = 0.85) => {
-      const src = ctx.createBufferSource(),
-        filter = ctx.createBiquadFilter(),
-        amp = ctx.createGain(),
-        t = now + delay;
-      src.buffer = this.noise;
-      src.loop = true;
-      filter.type = "bandpass";
-      filter.Q.value = q;
-      filter.frequency.setValueAtTime(from, t);
-      filter.frequency.exponentialRampToValueAtTime(to, t + d);
-      amp.gain.setValueAtTime(0, t);
-      amp.gain.linearRampToValueAtTime(v, t + attack);
-      amp.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      src.connect(filter).connect(amp).connect(output);
-      src.start(t, 0.17 * variant);
-      src.stop(t + d);
-    };
-    const metal = (root, vol, decay) => {
-      [1, 1.47, 2.38, 3.8].forEach((ratio, i) =>
-        tone(root * ratio, root * ratio * 0.995, decay / (1 + i * 0.36), vol / (1 + i)),
-      );
-    };
+
+  async score(arena, preview = false) {
+    const version = this.generation;
+    const buffer = await this.prepare(arena);
+    if (!buffer || version !== this.generation) return;
+    this.arena = arena;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.loop = true;
+    src.connect(gain).connect(this.duck);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.52, now + 0.28);
+    this.song = { src, gain, start: now, preview };
+    src.start(now, preview ? 0 : this.offset % buffer.duration);
+    if (preview) {
+      gain.gain.setTargetAtTime(0, now + 3.8, 0.13);
+      src.stop(now + 4.6);
+    }
+  }
+
+  stop(pause = false) {
+    this.generation++;
+    const now = this.ctx.currentTime;
+    if (this.song) {
+      const { src, gain, start, preview } = this.song;
+      if (pause && !preview) this.offset += now - start;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0, now, 0.016);
+      src.stop(now + 0.09);
+      this.song = null;
+    }
+    if (!pause) this.offset = 0;
+    for (const { src, gain } of this.active) {
+      gain.gain.setTargetAtTime(0, now, 0.005);
+      src.stop(now + 0.03);
+    }
+    this.active.clear();
+    this.duck.gain.cancelScheduledValues(now);
+    this.duck.gain.setTargetAtTime(1, now, 0.04);
+  }
+
+  dip(depth, hold, time = this.ctx.currentTime) {
+    const gain = this.duck.gain;
+    gain.cancelScheduledValues(time);
+    gain.setTargetAtTime(depth, time, 0.012);
+    gain.setTargetAtTime(1, time + hold, 0.115);
+  }
+
+  cue(name, volume, pan = 0, rate = 1, delay = 0) {
+    const clip = this.clips.get(name);
+    if (!clip || this.active.size >= 24) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource(), gain = ctx.createGain(), place = ctx.createStereoPanner();
+    src.buffer = clip.audio;
+    src.playbackRate.value = rate;
+    gain.gain.value = volume;
+    place.pan.value = pan;
+    src.connect(place).connect(gain).connect(this.bus[clip.bus]);
+    const entry = { src, gain };
+    this.active.add(entry);
+    src.onended = () => this.active.delete(entry);
+    src.start(ctx.currentTime + delay, clip.offset, clip.duration);
+  }
+
+  say(name, delay = 0) {
+    if (this.bus.voice.gain.value > 0.01 && this.clips.has(name))
+      this.dip(0.39, 0.79, this.ctx.currentTime + delay);
+    this.cue(name, 0.83, 0, 1, delay);
+  }
+
+  round(duel) {
+    const last = duel.players.every((p) => p.wins === 1);
+    const number = duel.round <= 3 ? "round_" + duel.round : "ready";
+    this.say(duel.mode === "practice" ? "ready" : last ? "final_round" : number);
+    this.cue("gong", 0.27, 0, 0.83);
+  }
+
+  result(duel) {
+    const won = duel.mode === "versus" || duel.winner === 0;
+    this.cue(won ? "gong" : "ko", 0.4, 0, won ? 1.14 : 0.85);
+    if (duel.mode === "versus") this.say("player_" + (duel.winner + 1));
+    else this.say(won ? (duel.players[0].hp === 100 ? "flawless_victory" : "you_win") : "you_lose");
+  }
+
+  variant(base) {
+    // Non-repeating samples, independent of the random source used by the CPU.
+    const n = this.indices[base] ?? 0;
+    this.indices[base] = (n + 1) % 4;
+    return base + n;
+  }
+
+  play(kind, p, data, duel) {
+    const pan = p ? (p.x - 640) / 1120 : 0;
+    const rate = p ? [0.96, 1.1, 0.85, 1.03][p.id] : 1;
+    const fx = (name, level, pitch = 1, delay = 0) => this.cue(name, level, pan, pitch, delay);
+    const step = () => this.variant("step" + duel.arena);
     switch (kind) {
-      case "step":
-        sample("land", 0.19, rate * (p.stride < 2 ? 1.13 : 1.04));
-        tone(148 * rate, 57, 0.095, 0.21);
-        air(1300, 360, 0.105, 0.23, 0.007);
-        break;
-      case "dash":
-      case "jump":
-        output.pan.linearRampToValueAtTime(
-          pan(p.x + (kind === "dash" ? Math.sign(p.vx) * 155 : 0)),
-          now + 0.14,
-        );
-        air(330 * rate, 2200 * rate, 0.26, kind === "dash" ? 0.65 : 0.41, 0.057);
-        air(3700, 620, 0.17, 0.22, 0.006);
-        tone(127, 49, 0.16, 0.17);
-        break;
-      case "land":
-      case "slam": {
-        const heavy = kind === "slam";
-        sample("land", heavy ? 0.99 : 0.57, rate * (heavy ? 0.73 : 1));
-        tone(heavy ? 126 : 161, heavy ? 32 : 51, heavy ? 0.56 : 0.26, heavy ? 0.84 : 0.39);
-        air(840, 130, 0.26, 0.56, 0.008);
-        air(3300, 900, 0.19, 0.16, 0.005, 0.054);
-        if (heavy) sample("hit-heavy-b", 0.42, 0.68, 0.052);
-        break;
-      }
-      case "swish": {
-        const jab = p.move === "punch";
-        air((jab ? 1700 : 890) * rate, 230, jab ? 0.15 : 0.26, jab ? 0.53 : 0.82, jab ? 0.024 : 0.05);
-        air(450, 2800, 0.105, 0.24, 0.02);
-        break;
-      }
       case "swing":
-        if (p.move === "oni") air(155, 1320, 0.39, 0.61, 0.215);
-        if (p.move === "tora") {
-          tone(46, 111, 0.53, 0.42);
-          air(85, 460, 0.48, 0.75, 0.32);
-        }
-        if (p.move === "kuro") {
-          air(1100, 370, 0.27, 0.39, 0.13);
-          tone(550, 105, 0.32, 0.14, 0, "triangle");
-        }
-        if (p.move === "rei") metal(1320, 0.075, 0.32);
+        fx(this.variant("cloth"), 0.23, rate);
+        if (!["punch", "kick", "air"].includes(p.move)) fx("charge", 0.32, rate);
         break;
-      case "fire":
-        output.pan.linearRampToValueAtTime(pan(p.x + 620 * p.dir), now + 0.66);
-        air(1350, 115, 0.8, 1.28, 0.031);
-        air(6100, 510, 0.49, 0.3, 0.012);
-        tone(178, 39, 0.45, 0.53);
+      case "swish":
+        fx(p.move === "punch" ? "light" : "sweep", p.move === "punch" ? 0.29 : 0.38, rate);
         break;
-      case "rush":
-        output.pan.linearRampToValueAtTime(pan(p.x + 390 * p.dir), now + 0.23);
-        air(4300, 440, 0.47, 0.77, 0.038);
-        [2070, 3100, 1670, 2400].forEach((f, i) => tone(f, f * 0.94, 0.22, 0.09, i * 0.033));
-        break;
-      case "quake":
-        tone(115, 28, 0.96, 0.85);
-        for (let i = 0; i < 5; i++) {
-          air(490 + i * 115, 67, 0.56, 0.91 / (1 + i * 0.25), 0.005, i * 0.075);
-          sample("land", 0.37, 0.7 + i * 0.16, i * 0.07);
-        }
-        break;
-      case "warp":
-        air(330, 4200, 0.21, 0.65, 0.083);
-        tone(190, 72, 0.25, 0.24, 0, "triangle");
-        break;
-      case "block":
-      case "parry": {
-        const perfect = kind === "parry";
-        sample("block", 0.66, perfect ? 1.16 : 0.91);
-        air(5600, 1500, 0.134, 0.45, 0.003);
-        metal(perfect ? 1020 : 525, perfect ? 0.29 : 0.16, perfect ? 0.88 : 0.26);
-        tone(180, 51, 0.18, 0.27);
-        break;
-      }
       case "hit": {
-        const light = data.name === "punch",
-          combo = data.attacker.combo;
-        const weight = [0.99, 1.09, 0.86, 0.95][data.attacker.id];
-        const speed = weight * (1 + 0.025 * Math.min(4, combo - 1));
-        sample("hit-" + (light ? "light" : "heavy") + (combo % 2 ? "-a" : "-b"), 0.84, speed);
-        // Hard edge, body resonance and a second softer thump on the heavy strike.
-        air(4200, 650, 0.115, light ? 0.5 : 0.82, 0.002);
-        tone((light ? 245 : 175) * speed, light ? 65 : 38, light ? 0.22 : 0.39, light ? 0.52 : 0.76);
-        if (!light) {
-          air(620, 140, 0.35, 0.76, 0.006, 0.02);
-          tone(116, 38, 0.22, 0.41, 0.061);
-        }
+        const light = data.name === "punch";
+        const special = !["punch", "kick", "air"].includes(data.name);
+        const pitch = [0.98, 1.04, 0.9, 1][data.attacker.id] + Math.min(data.attacker.combo, 4) * 0.018;
+        fx(this.variant(light ? "jab" : "kick"), light ? 0.83 : 1, pitch * (special ? 0.83 : 1));
+        if (special) fx("guard2", 0.32, 0.73, 0.042);
+        if (this.bus.effects.gain.value > 0.01) this.dip(light ? 0.73 : 0.42, light ? 0.075 : 0.18);
         break;
       }
-      case "bell":
-        metal(428, 0.33, 1.15);
-        tone(138, 58, 0.38, 0.35);
+      case "block": fx(this.variant("guard"), 0.62, rate); break;
+      case "parry": fx("parry", 0.83, rate); break;
+      case "fire": fx("flame", 0.71); break;
+      case "rush": fx("ice", 0.63); break;
+      case "quake": fx("shock", 0.73); break;
+      case "warp":
+        // Both positions are emitted in one frame. Delay the arrival.
+        if (this.departure === p) {
+          fx("portal", 0.52, 1.32, 0.087);
+          this.departure = null;
+        } else {
+          fx("portal", 0.45, 0.81);
+          this.departure = p;
+        }
         break;
+      case "dash": fx("dash", 0.37, rate); break;
+      case "jump": fx(step(), 0.25, rate); fx("light", 0.24, 0.72); break;
+      case "land": fx("land", 0.45, rate); fx(step(), 0.31, rate, 0.024); break;
+      case "step": fx(step(), 0.2, rate); break;
+      case "empty": fx("dry", 0.38); break;
+      case "slam": fx("fall", 0.8, rate); break;
+      case "bell": this.say("fight"); fx("gong", 0.41); break;
       case "finish":
-        tone(88, 26, 0.99, 0.78);
-        metal(128, 0.23, 1.52);
-        air(3300, 160, 0.74, 0.38, 0.024);
+        this.dip(0.17, 1.75);
+        fx("ko", 0.54);
+        if (duel.winner < 0) this.say("tie", 0.48);
+        else if (!duel.time) this.say("time", 0.48);
         break;
     }
   }

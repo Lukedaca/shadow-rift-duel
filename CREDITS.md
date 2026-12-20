@@ -4,7 +4,14 @@ This game is an original implementation and ruleset created locally for this pro
 
 ## December 2026 beta
 
-Lukedaca with OpenAI Codex. The original Shadow Rift logo, cover, eight fighter sheets and three stages in `art/` were generated for this game with OpenAI image generation. Both comparison screenshots are from actual gameplay. Barlow Condensed is bundled under the SIL OFL in `art/Barlow-License.txt`. Web Audio synthesizes the score and accents. The beta also plays the block, landing and four impact samples credited to Jordan Irwin below.
+Lukedaca with OpenAI Codex. The original Shadow Rift logo, cover, eight fighter sheets and three stages in `art/` were generated for this game with OpenAI image generation. Both comparison screenshots are from actual gameplay. Barlow Condensed is bundled under the SIL OFL in `art/Barlow-License.txt`.
+
+The beta uses three original stereo scores, custom percussion and sound design. The two MP3 banks in `assets/audio/arena/` contain layered, processed samples. Their JSON cue sheets use seconds. All source recordings are CC0.
+
+- Kenney Vleugels, [Voiceover Pack (Fighter)](https://kenney.nl/assets/voiceover-pack-fighter), round and match announcements
+- Kenney, [Impact Sounds](https://kenney.nl/assets/impact-sounds), hits, surface steps and percussion
+- Kenney, [RPG Audio](https://kenney.nl/assets/rpg-audio), cloth, leather, blades and metal
+- Jordan Irwin, impact and landing recordings credited below
 
 ## March 2026 classic edition
 

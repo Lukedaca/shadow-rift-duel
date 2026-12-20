@@ -27,9 +27,9 @@ let screen = "home",
   level = 1,
   route = [],
   stage = 0;
-let muted = false,
+const mix = readMix();
+let muted = mix.muted,
   sound,
-  beat = 0,
   clock = 0,
   manual = false,
   shake = 0,
@@ -48,36 +48,84 @@ function clear() {
 }
 function unlock() {
   if (!sound && window.AudioContext) {
-    sound = new ArenaSound(new AudioContext({ latencyHint: "interactive" }));
-    sound.mute(muted);
-    void sound.load();
+    try {
+      sound = new ArenaSound(new AudioContext({ latencyHint: "interactive" }), mix);
+    } catch {
+      return;
+    }
   }
   if (sound?.ctx.state === "suspended") sound.ctx.resume().catch(() => {});
 }
-function tone(...args) {
-  sound?.tone(...args);
-}
-function music() {
-  if (match.tick % 17 || match.freeze || match.phase !== "fight") return;
-  const root = [55, 65.41, 49][match.arena];
-  if (beat % 4 === 0) tone(root, root * 0.999, 1.3, 0.12, "triangle");
-  if (beat % 8 === 0) tone(root * 4, root * 3.99, 2, 0.06);
-  if ([0, 3, 4, 6].includes(beat % 8)) tone(147, 42, 0.35, 0.32);
-  if (beat % 2) tone(430, 55, 0.07, 0.07, "triangle");
-  if (beat % 16 === 7 || beat % 16 === 10)
-    tone(root * (beat % 16 === 7 ? 6 : 5), root * 4, 0.6, 0.07, "triangle");
-  beat++;
+function saveMix() {
+  try {
+    localStorage.setItem(mixKey, JSON.stringify(mix));
+  } catch {
+    // Use in-memory settings in private browsers with storage disabled.
+  }
 }
 function soundLabel() {
   $("sound").innerHTML = icon(muted ? "mute" : "volume");
   $("sound").title = muted ? "Zapnout zvuk (M)" : "Vypnout zvuk (M)";
   $("sound").setAttribute("aria-label", $("sound").title);
+  const toggle = $("panel").querySelector('[data-act="sound"]');
+  if (toggle) toggle.textContent = muted ? "Zapnout zvuk" : "Vypnout zvuk";
 }
 function mute() {
-  muted = !muted;
+  muted = mix.muted = !muted;
   sound?.mute(muted);
   soundLabel();
-  if (!muted) tone(600, 800, 0.15);
+  saveMix();
+  if (!muted) sound?.cue("click", 0.35);
+}
+function mixer() {
+  const names = { effects: "Efekty", voice: "Hlasatel", music: "Hudba" };
+  const sliders = Object.entries(names)
+    .map(([key, title]) =>
+      `<label>${title}<input type="range" min="0" max="100" data-mix="${key}" value="${mix[key]}"><output>${mix[key]} %</output></label>`)
+    .join("");
+  show(
+    "mix",
+    close() +
+      '<small>Shadow Rift Duel</small><h2>Zvuk</h2><div class="mixer">' + sliders +
+      '</div><div class="row">' +
+      btn("preview", "Přehrát ukázku", "paint") +
+      btn("sound", muted ? "Zapnout zvuk" : "Vypnout zvuk") +
+      btn("back", "Zpět") +
+      '</div><p role="status" id="audio-status"></p>',
+  );
+}
+$("panel").addEventListener("input", (event) => {
+  const key = event.target.dataset.mix;
+  if (!key) return;
+  mix[key] = event.target.valueAsNumber;
+  event.target.nextElementSibling.textContent = mix[key] + " %";
+  sound?.setLevel(key, mix[key]);
+  saveMix();
+});
+async function preview() {
+  const status = $("audio-status");
+  if (!sound) {
+    status.textContent = "Prohlížeč nepodporuje přehrávání zvuku";
+    return;
+  }
+  if (muted) mute();
+  sound.stop(true);
+  const version = sound.generation;
+  status.textContent = "Načítání ukázky";
+  const stageId = match?.arena ?? arena;
+  const [banks, score] = await Promise.all([sound.ready, sound.prepare(stageId)]);
+  if (version !== sound.generation) return;
+  status.textContent = !score || banks.some((b) => b.status === "rejected") ? "Část zvuků se nepodařilo načíst" : "";
+  void sound.score(stageId, true);
+  sound.say("fight", 0.13);
+  sound.cue("light", 0.3, -0.3, 1, 1.26);
+  sound.cue(sound.variant("jab"), 0.83, 0.1, 1, 1.31);
+  sound.cue("sweep", 0.38, 0.32, 1, 1.88);
+  sound.cue("parry", 0.83, -0.2, 1, 1.95);
+  sound.cue("shock", 0.73, -0.35, 1, 2.98);
+  sound.cue(sound.variant("kick"), 1, 0.32, 0.81, 3.04);
+  sound.cue("fall", 0.72, 0.42, 0.94, 3.5);
+  if (mix.effects) sound.dip(0.42, 0.18, sound.ctx.currentTime + 3);
 }
 function fullscreen() {
   const task = document.fullscreenElement
@@ -89,8 +137,10 @@ const icon = (id) => '<svg><use href="#' + id + '"/></svg>';
 soundLabel();
 if (!document.fullscreenEnabled) $("full").hidden = true;
 $("sound").onclick = mute;
+$("mix").onclick = mixer;
 $("full").onclick = fullscreen;
 function show(s, html = "") {
+  if (s !== "game") sound?.stop(s === "pause" || s === "mix" || (s === "guide" && !!match));
   screen = s;
   clear();
   if (!match) ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -227,7 +277,9 @@ async function start(reset = true) {
   const pair = tour ? [ids[0], route[stage]] : ids;
   const background = tour ? stage : arena;
   const keys = pair.flatMap((id) => [heroes[id].id, heroes[id].id + "-motion"]);
+  sound?.prepare(background);
   const loaded = await Promise.all([...keys, stages[background][0]].map(loadArt));
+  if (sound) await Promise.race([sound.ready, new Promise((resolve) => setTimeout(resolve, 450))]);
   if (screen !== "loading") return;
   if (!loaded.every(Boolean)) {
     show("error", "<h2>Aréna se nenačetla</h2>" + btn("reload", "Načíst znovu"));
@@ -242,16 +294,18 @@ async function start(reset = true) {
   );
   sparks = [];
   ghosts = [];
-  tagTime = glint = shake = beat = 0;
+  tagTime = glint = shake = 0;
   show("game");
-  tone(110, 38, 0.85, 0.7);
+  sound?.score(background);
+  sound?.round(match);
 }
 function pause() {
   if (screen === "pause") {
     show("game");
+    sound?.score(match.arena);
     return;
   }
-  if (screen !== "game" && screen !== "guide") return;
+  if (!["game", "guide", "mix"].includes(screen)) return;
   show(
     "pause",
     "<small>" +
@@ -261,6 +315,7 @@ function pause() {
       '</div><div class="row">' +
       btn("again", "Restart zápasu") +
       btn("guide", "Ovládání") +
+      btn("mix", "Nastavení zvuku") +
       btn("sound", muted ? "Zapnout zvuk" : "Vypnout zvuk") +
       btn("home", "Hlavní menu") +
       "</div>",
@@ -306,7 +361,7 @@ function result() {
   );
 }
 function back() {
-  if (screen === "guide" && match) pause();
+  if (["guide", "mix"].includes(screen) && match) pause();
   else if (["game", "pause"].includes(screen)) pause();
   else menu();
 }
@@ -347,8 +402,11 @@ $("panel").onclick = (e) => {
     case "guide":
       return guide();
     case "sound":
-      mute();
-      return pauseMenu();
+      return mute();
+    case "mix":
+      return mixer();
+    case "preview":
+      return preview();
     case "resume":
       return pause();
     case "back":
@@ -363,10 +421,6 @@ $("panel").onclick = (e) => {
   }
   select();
 };
-function pauseMenu() {
-  screen = "game";
-  pause();
-}
 function down(code) {
   if (!held.has(code)) pressed.add(code);
   held.add(code);
@@ -399,11 +453,23 @@ window.addEventListener("blur", () => {
   if (screen === "game") pause();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && screen === "game") pause();
+  if (!document.hidden) return;
+  if (screen === "game") pause();
+  else sound?.stop(!!match);
 });
-document.addEventListener("pointerdown", (e) => {
+document.addEventListener("pointerdown", unlock);
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button || button.dataset.key || button.id === "sound" || ["sound", "preview"].includes(button.dataset.act)) return;
   unlock();
-  if (e.target.closest("button") && screen !== "game") tone(390, 190, 0.11, 0.14, "triangle");
+  if (!sound) return;
+  const version = sound.generation;
+  const name = button.classList.contains("paint") ? "open" : ["home", "back"].includes(button.dataset.act) ? "back" : "click";
+  const play = () => {
+    if (version === sound.generation) sound.cue(name, 0.29);
+  };
+  if (sound.clips.has(name)) play();
+  else sound.ready.then(play);
 });
 for (const el of $("touch").querySelectorAll("button")) {
   el.onpointerdown = (e) => {
@@ -481,7 +547,7 @@ function fighterX(p) {
   return p.x - p.dir * recoil;
 }
 function effect(kind, p, data) {
-  sound?.play(kind, p, data);
+  sound?.play(kind, p, data, match);
   switch (kind) {
     case "dash":
     case "jump":
@@ -957,8 +1023,11 @@ function tick() {
   }
   match.step([inputs(false), inputs(true)]);
   pressed.clear();
-  music();
-  if (match.phase === "done") result();
+  if (match.tick === 0 && match.phase === "intro") sound?.round(match);
+  if (match.phase === "done") {
+    result();
+    sound?.result(match);
+  }
 }
 let last = performance.now(),
   acc = 0;
