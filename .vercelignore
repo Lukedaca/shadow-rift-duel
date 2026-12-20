@@ -10,3 +10,7 @@ server.err
 server.pid
 test-artifacts
 test-artifacts-*
+combat.test.js
+progress.md
+playwright-actions.json
+server.js

@@ -1,54 +1,99 @@
 <!doctype html>
 <html lang="cs">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shadow Rift Duel</title>
-  <link rel="stylesheet" href="./style.css">
-</head>
-<body>
-  <main class="machine">
-    <section class="viewport">
-      <header class="broadcast-head" aria-hidden="true">
-        <div class="marquee">
-          <span class="marquee-kicker">Pirate signal // Sector 7</span>
-          <strong>Shadow Rift Duel</strong>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Shadow Rift Duel — Lukedaca</title>
+    <meta name="theme-color" content="#100809" />
+    <meta
+      name="description"
+      content="Čtyři bojovníci a tři arény. Zahraj si turnaj, vyzvi kamaráda nebo porovnej Shadow Rift Duel s původní verzí GPT-5.4."
+    />
+    <link rel="icon" href="mark.svg" />
+    <link rel="preload" as="image" href="art/cover.webp" />
+    <link rel="stylesheet" href="rift.css" />
+    <script defer src="combat.js"></script>
+    <script defer src="rift.js"></script>
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="swords" viewBox="0 0 24 24">
+        <path d="M3 2l4 1 12 13-3 3L3 6zm18 0-4 1-4 5 3 3 5-5zM3 21l5-5m13 5-5-5M4 13l7 7m9-7-7 7M7 16l3-3" />
+      </symbol>
+      <symbol id="volume" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" /></symbol>
+      <symbol id="keys" viewBox="0 0 24 24">
+        <rect x="1" y="5" width="22" height="14" rx="2" />
+        <path
+          d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.5h8"
+        />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19" /></symbol>
+    </svg>
+    <main id="stage">
+      <canvas id="duel" width="1280" height="720" aria-label="Bojová aréna"></canvas>
+      <section id="home">
+        <header>
+          <div class="brand">
+            <img src="mark.svg" alt="" />
+            Lukedaca
+            <small>Beta 2.0</small>
+          </div>
+          <div class="tools">
+            <button id="sound" aria-label="Zvuk">
+              <svg><use href="#volume" /></svg>
+            </button>
+            <button id="full" title="Celá obrazovka (F)" aria-label="Celá obrazovka">
+              <svg><use href="#expand" /></svg>
+            </button>
+          </div>
+        </header>
+        <div id="title">
+          <h1>
+            <img src="art/logo.webp" alt="Shadow Rift" />
+            <span>Duel</span>
+          </h1>
+          <button id="start-btn" class="paint">
+            <svg><use href="#swords" /></svg>
+            Hrát
+          </button>
         </div>
-        <div class="status-rack">
-          <span>Neon district live</span>
-          <span>Human sprite reels</span>
-          <span>Synth impact audio</span>
+        <footer>
+          <button id="compare">
+            <img src="art/archive.png" alt="" />
+            <span>
+              <small>GPT-5.4 &nbsp; / &nbsp; GPT-6</small>
+              Porovnat verze
+            </span>
+            <svg><use href="#arrow" /></svg>
+          </button>
+          <button id="guide">
+            <svg><use href="#keys" /></svg>
+            Ovládání
+          </button>
+        </footer>
+      </section>
+      <button id="pause" aria-label="Pozastavit" hidden>
+        <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></svg>
+      </button>
+      <div id="touch" hidden>
+        <div>
+          <button data-key="KeyA">◀</button>
+          <button data-key="KeyD">▶</button>
+          <button data-key="KeyW">▲</button>
         </div>
-      </header>
-
-      <canvas id="game" width="1280" height="720" tabindex="0" aria-label="Shadow Rift Duel canvas"></canvas>
-
-      <div class="control-dock">
-        <div class="button-bank">
-          <button id="start-btn" type="button">Start Duel</button>
-          <button id="pause-btn" type="button">Pause</button>
-          <button id="restart-btn" type="button">Restart</button>
-        </div>
-
-        <label class="toggle">
-          <input id="ai-toggle" type="checkbox" checked>
-          <span>AI sparring</span>
-        </label>
-
-        <div class="control-strip" aria-label="Controls">
-          <span>Move A/D or arrows</span>
-          <span>Jump W or Up</span>
-          <span>Block S or Down</span>
-          <span>Light J or Space</span>
-          <span>Heavy K or Q</span>
-          <span>Special L or B</span>
-          <span>P pause</span>
-          <span>F fullscreen</span>
+        <div>
+          <button data-key="KeyS">Kryt</button>
+          <button data-key="KeyJ">Pěst</button>
+          <button data-key="KeyK">Kop</button>
+          <button data-key="KeyL">Síla</button>
         </div>
       </div>
-    </section>
-  </main>
-
-  <script src="./game.js" defer></script>
-</body>
+      <section id="layer" hidden><div id="panel"></div></section>
+    </main>
+  </body>
 </html>

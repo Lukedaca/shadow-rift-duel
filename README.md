@@ -1,31 +1,25 @@
 # Shadow Rift Duel
 
-Original browser arena fighter built in HTML, CSS, and JavaScript.
+Lukedaca's browser fighting game. The December beta and the original March release run independently.
 
-## Credits
+- `/` — beta with tournament, single match against the CPU, local two-player and practice modes
+- `/classic.html` — original game and controls
+- `/srovnani.html` — Czech development notes with actual screenshots and links to both games
 
-Created by `Lukedaca` with implementation support from `OpenAI Codex` (GPT-5-based model).
+## Local development
 
-## Run locally
+Run `npm start` and open http://127.0.0.1:8123. Run `npm test` for the deterministic combat tests. No build step or external runtime dependencies.
 
-```bash
-npm start
-```
+## Beta controls
 
-Open `http://127.0.0.1:8123`.
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Move (double tap to dash) | A, D | Left, Right |
+| Jump, block | W, S | Up, Down |
+| Punch, kick, special | J, K, L | 1, 2, 3 |
 
-## Controls
+P pauses, M toggles audio and F toggles fullscreen on supported devices. Solo modes also accept arrows, Space, Q and B, and provide touch controls. Press kick on a successful punch, then special on a successful kick. A special costs 50 energy. Block within the five frames before impact for a parry.
 
-- Move: `A` / `D` or arrow keys
-- Jump: `W` or `ArrowUp`
-- Block: `S` or `ArrowDown`
-- Light: `J` or `Space`
-- Heavy: `K` or `Q`
-- Special: `L` or `B`
-- Pause: `P`
-- Fullscreen: `F`
+## Implementation
 
-## Notes
-
-- Active art pack: `Streets of Fight` (see `CREDITS.md`)
-- The Vercel deployment serves the game as a static site
+`combat.js` runs the battle at 60 ticks per second. `rift.js` handles UI, input, Web Audio and canvas rendering. Browser automation can read `render_game_to_text()` and take over the clock with `advanceTime(ms)`. Reload to resume real time. See CREDITS.md for assets and licenses.

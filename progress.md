@@ -168,3 +168,10 @@ Original prompt: Vytvoř originální bojovou hru ve stylu mortal kombat, stáhn
     - `test-artifacts-audio-coverage/audio-coverage.json` showed `land` and `whooshLight`
     - `test-artifacts-audio-coverage-locked/audio-coverage-locked.json` showed `jump`, `land`, `whooshLight`, and `whooshHeavy`
   - no new browser console errors were reported in the probes
+
+2026-12-20 — Shadow Rift Duel beta
+- Preserved the original page at classic.html with its original game.js and style.css. Captured the original match on the production URL before replacing the landing screen.
+- Added original art for four fighters and three arenas. The beta has an independent fixed-step combat simulation and interface.
+- Fixed dropped input during four frames of hit stop and Rei's dash range. Nine deterministic combat tests pass, including the three-hit chain and double-tap dash.
+- Chromium checks covered loss, retry, three tournament wins, practice, both local players, pause and the original build. Touch emulation covered solo, jump, kick, sound toggle and restart.
+- Published comparison copy in srovnani.html. Future playtesting should focus on physical touchscreen ergonomics and difficulty tuning.

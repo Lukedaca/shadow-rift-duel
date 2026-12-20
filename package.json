@@ -4,6 +4,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
+    "test": "node --test combat.test.js",
     "start": "node server.js"
   }
 }

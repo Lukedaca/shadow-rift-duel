@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GPT-5.4 a GPT-6 v aréně | Shadow Rift Duel</title>
+    <meta
+      name="description"
+      content="Co se změnilo v agentním programování za necelý rok? Dvě hratelné verze Shadow Rift Duel a příběh jednoho ztraceného kopu."
+    />
+    <meta property="og:image" content="https://shadow-rift-duel.vercel.app/art/beta.png" />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="rift.css" />
+    <style>
+      body {
+        user-select: text;
+        background: radial-gradient(ellipse at 50% 0, #48130f, transparent 46rem), #0b090b;
+      }
+      main {
+        width: min(92%, 1220px);
+        margin: auto;
+        padding: 28px 0 70px;
+      }
+      nav,
+      .versus {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      nav a {
+        padding: 0;
+      }
+      article {
+        max-width: 720px;
+        margin: auto;
+      }
+      h1 {
+        font-size: clamp(44px, 6.6vw, 104px);
+        max-width: 16em;
+        text-align: center;
+        line-height: 0.98;
+        font-style: italic;
+        text-transform: uppercase;
+        text-wrap: balance;
+        margin: 22px auto 36px;
+      }
+      .lead,
+      p {
+        font:
+          400 clamp(17px, 1.35vw, 22px)/1.68 system-ui,
+          sans-serif;
+        color: #d9ccc5;
+        margin: 1.2em auto;
+      }
+      .lead {
+        max-width: 39em;
+        text-align: center;
+        font-size: clamp(19px, 1.65vw, 26px);
+        color: var(--bone);
+        text-wrap: pretty;
+      }
+      strong {
+        color: var(--bone);
+      }
+      h2 {
+        font-size: clamp(32px, 3vw, 54px);
+        margin: 1.4em auto 0.4em;
+        text-wrap: balance;
+      }
+      small {
+        text-align: center;
+        margin: 5em 0 1em;
+        font-size: 14px;
+      }
+      .versus {
+        gap: 2%;
+        margin: 55px auto;
+      }
+      figure {
+        margin: 0;
+        width: 49%;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16/9;
+        object-fit: contain;
+        background: #050505;
+        border: 1px solid #fff2ce3b;
+      }
+      figcaption {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 12px;
+      }
+      figcaption a {
+        font-size: 16px;
+      }
+      figcaption b {
+        font-size: 1.4em;
+        text-transform: uppercase;
+      }
+      kbd {
+        font-size: 0.9em;
+        color: white;
+        border: 1px solid #ffffff52;
+        padding: 0 0.32em;
+      }
+      aside {
+        padding: 20px 0;
+        border-block: 1px solid #ffecd438;
+        margin: 46px 0 12px;
+        text-align: center;
+        font-size: 1.2em;
+        letter-spacing: 0.04em;
+      }
+      aside a {
+        color: #ff7356;
+      }
+      @media (max-width: 750px) {
+        .versus {
+          display: block;
+        }
+        figure {
+          width: 100%;
+          margin-bottom: 28px;
+        }
+        small {
+          margin-top: 3em;
+        }
+        nav {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a class="brand" href="./">
+          <img src="mark.svg" alt="" />
+          Lukedaca
+        </a>
+        <a href="./">Zpět do hry ↗</a>
+      </nav>
+      <small>Shadow Rift Duel &nbsp; / &nbsp; 6. 3. — 20. 12. 2026</small>
+      <h1>Co se za necelý rok změnilo v agentním programování?</h1>
+      <p class="lead">
+        Když jsem v březnu poprvé spustil vlastní bojovku v prohlížeči, byl jsem nadšený. V prosinci jsem
+        chtěl hratelnou betu. Při testování pak rozhodovalo i to, jestli hra zachytí stisk klávesy během
+        jediného úderu.
+      </p>
+      <div class="versus">
+        <figure>
+          <img src="art/archive.png" alt="Nova Hex a Riot Voss bojují v neonové ulici" />
+          <figcaption>
+            <b>GPT-5.4 · Březen</b>
+            <a href="classic.html" class="secondary">Hrát originál ↗</a>
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="art/beta.png" alt="Oni vysílá na Rei ohnivou vlnu pod zatměním slunce" />
+          <figcaption>
+            <b>GPT-6 · Prosinec</b>
+            <a href="./#hrat" class="secondary">Hrát betu ↗</a>
+          </figcaption>
+        </figure>
+      </div>
+      <article>
+        <p>
+          Obě verze si můžeš zahrát tady na webu. V té první se proti sobě postaví Nova Hex a Riot Voss. V té
+          druhé si vybereš jednoho ze čtyř bojovníků a čeká tě turnaj ve třech arénách. A pokud máš zrovna
+          někoho vedle sebe, můžete si to rozdat na jedné klávesnici.
+        </p>
+        <h2>Co uměla už první verze</h2>
+        <p>
+          Březnová hra měla kola, počítala zásahy a soupeř se uměl bránit. Používala hotové sady pixelových
+          postav a zvukové efekty. Už tehdy agent dokázal spustit hru v prohlížeči, poslat do ní povely a
+          zkontrolovat výsledek. V zápiscích z vývoje je třeba oprava soupeře, který se otáčel na špatnou
+          stranu.
+        </p>
+        <p>
+          Pro druhý pokus jsem chtěl změnit celý souboj. Vznikly vlastní sady dvanácti póz pro každého
+          bojovníka a ke každé postavě jiný způsob útoku. Když Tora udeří do země, můžeš otřes přeskočit. Když
+          se Kuro ztratí, může se objevit za tvými zády. Každý takový nápad má důsledky pro animaci,
+          vzdálenost mezi postavami i okamžik, kdy hra uzná zásah.
+        </p>
+        <h2>Čtyři snímky, ve kterých se ztratil kop</h2>
+        <p>
+          V tréninku se přibliž k soupeři, stiskni
+          <kbd>J</kbd>
+          a při zásahu hned
+          <kbd>K</kbd>. Po úderu pěstí se souboj na čtyři snímky zastaví, aby rána měla váhu. Při šedesáti krocích
+          simulace za sekundu je to asi 67 milisekund. Přesně v té chvíli můžeš mačkat další klávesu.
+        </p>
+        <p>
+          První test napočítal jediný zásah. Během zastavení hra povel ke kopu zahodila. Agent chybu zopakoval
+          v testu a změnil zpracování vstupu. Hra si teď povel na chvíli zapamatuje a provede ho, jakmile to
+          pravidla souboje dovolí.
+          <strong>Stejný test pak napočítal dva zásahy a soupeři zůstalo 77 ze 100 bodů života.</strong>
+        </p>
+        <h2>Kam se posunula práce s agentem</h2>
+        <p>
+          Na začátku jsem řekl, že chci z původní bojovky udělat hratelnou betu. V jednom zadání se tak potkal
+          návrh postav, grafika, pravidla boje, ovládání i ověřování výsledku. Agent nakonec ovládal hru v
+          prohlížeči, nechal se porazit, zvolil odvetu a prošel turnaj až k vítězství. Po opravě se dá stejná
+          situace pustit znovu.
+        </p>
+        <p>
+          Největší posun je pro mě v tom, kolik práce můžu agentovi svěřit najednou. Zadám mu celou hratelnou
+          verzi a on u ní dokáže řešit i takový detail, jako je načasování jednoho kopu. Přitom první i druhá
+          verze vznikaly s jiným zadáním a jinými podklady. Z jedné hry těžko vyčíslit, jaký podíl na výsledku
+          má samotný model.
+        </p>
+        <p>
+          A jestli je souboj zábavnější? Na to už je lepší druhý člověk u klávesnice. Jeden si vezměte Oniho,
+          druhý Rei a po prvním zápase si postavy vyměňte.
+        </p>
+        <aside>
+          <a href="classic.html">Hrát GPT-5.4</a>
+          /
+          <a href="./#hrat">Hrát GPT-6</a>
+        </aside>
+      </article>
+    </main>
+  </body>
+</html>
