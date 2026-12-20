@@ -261,7 +261,12 @@ h1 span:after {
   gap: 1em;
   font-size: 1.1em;
 }
+.model {
+  text-transform: none;
+  white-space: nowrap;
+}
 #compare small {
+  letter-spacing: 0.08em;
   color: #d5b9a2;
   margin-bottom: 0.3em;
 }

@@ -140,7 +140,7 @@ function compare() {
     close() +
       '<small>Shadow Rift Duel</small><h2>Vývoj hry</h2><div class="shots"><article><h3>GPT-5.4</h3><img src="art/archive.png" alt="Nova Hex a Riot Voss v původní hře"><p>2 bojovníci · 1 aréna · Duel s AI</p><a class="secondary" href="classic.html">Hrát originál ' +
       icon("arrow") +
-      '</a></article><article><h3>GPT-6 · Beta 2.0</h3><img src="art/beta.png" alt="Souboj v nové aréně"><p>4 bojovníci · 3 arény · Turnaj i lokální duel</p>' +
+      '</a></article><article><h3><span class="model">GPT-6.3-Astra high</span> · Beta 2.0</h3><img src="art/beta.png" alt="Souboj v nové aréně"><p>4 bojovníci · 3 arény · Turnaj i lokální duel</p>' +
       btn("select", "Hrát betu", "paint") +
       '</article></div><a class="read-more" href="srovnani.html">Jak se posunulo agentní programování ' +
       icon("arrow") +

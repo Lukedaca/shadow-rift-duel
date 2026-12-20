@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GPT-5.4 a GPT-6 v aréně | Shadow Rift Duel</title>
+    <title>GPT-5.4 a GPT-6.3-Astra high v aréně | Shadow Rift Duel</title>
     <meta
       name="description"
       content="Co se změnilo v agentním programování za necelý rok? Dvě hratelné verze Shadow Rift Duel a příběh jednoho ztraceného kopu."
@@ -95,6 +95,7 @@
         padding-top: 12px;
       }
       figcaption a {
+        white-space: nowrap;
         font-size: 16px;
       }
       figcaption b {
@@ -119,6 +120,11 @@
         color: #ff7356;
       }
       @media (max-width: 750px) {
+        figcaption {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
         .versus {
           display: block;
         }
@@ -162,7 +168,7 @@
         <figure>
           <img src="art/beta.png" alt="Oni vysílá na Rei ohnivou vlnu pod zatměním slunce" />
           <figcaption>
-            <b>GPT-6 · Prosinec</b>
+            <b><span class="model">GPT-6.3-Astra high</span> · Prosinec</b>
             <a href="./#hrat" class="secondary">Hrát betu ↗</a>
           </figcaption>
         </figure>
@@ -220,7 +226,7 @@
         <aside>
           <a href="classic.html">Hrát GPT-5.4</a>
           /
-          <a href="./#hrat">Hrát GPT-6</a>
+          <a href="./#hrat">Hrát <span class="model">GPT-6.3-Astra high</span></a>
         </aside>
       </article>
     </main>
