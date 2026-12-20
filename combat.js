@@ -80,6 +80,9 @@ function fighter(id, side) {
     combo: 0,
     until: 0,
     walking: 0,
+    stride: 0,
+    landing: 0,
+    stagger: "",
     airUsed: false,
     connected: false,
   };
@@ -148,7 +151,7 @@ class Duel {
         p.vx = input.tap * 23;
         p.dash = 8;
         p.tapTime = 0;
-        this.emit("jump", p);
+        this.emit("dash", p);
       } else {
         p.lastTap = input.tap;
         p.tapTime = 14;
@@ -198,7 +201,20 @@ class Duel {
       p.walking = input.axis;
     }
   }
+  // A contact occurs every half-cycle. Don't play footsteps when pushing against a wall.
+  walk(p, previousX) {
+    const distance = Math.abs(p.x - previousX);
+    if (!p.walking || p.move || p.stun || p.dash || p.landing || p.y !== ground || distance < 0.1) {
+      p.stride = 0;
+      p.walking = 0;
+      return;
+    }
+    const before = p.stride;
+    p.stride = (before + Math.min(distance, heroes[p.id].speed) / 37) % 4;
+    if (p.stride < before || (before < 2 && p.stride >= 2)) this.emit("step", p);
+  }
   advance(p, e) {
+    if (p.landing) p.landing--;
     p.flash = Math.max(0, p.flash - 1);
     p.lag = Math.max(p.hp, p.lag - 0.55);
     if (p.stun > 0) p.stun--;
@@ -209,7 +225,10 @@ class Duel {
     p.y = Math.min(ground, p.y + p.vy);
     if (p.y < ground) p.vy += 0.69;
     else {
-      if (p.vy > 5) this.emit("land", p);
+      if (p.vy > 5) {
+        p.landing = 7;
+        this.emit("land", p);
+      }
       p.vy = 0;
       p.airUsed = false;
     }
@@ -217,6 +236,9 @@ class Duel {
       p.age++;
       const name = p.move,
         m = moves[name];
+      if (name === "rei" && p.age === 6) this.emit("rush", p);
+      if (p.age === m.wind - (name === "kick" ? 4 : 3) && ["punch", "kick", "air"].includes(name))
+        this.emit("swish", p);
       if (name === "rei" && p.age >= 6 && p.age <= 21 && !p.connected) p.x += p.dir * 26;
       if (name === "kuro" && p.age === 12) {
         this.emit("warp", p);
@@ -243,11 +265,13 @@ class Duel {
       b.block = parry ? 3 : 11;
       if (parry && name !== "oni") {
         a.stun = 24;
+        a.stagger = "parry";
         a.move = "";
         a.buffer = "";
       }
     } else {
       b.stun = m.stun;
+      b.stagger = name;
       b.move = "";
       b.buffer = "";
       b.combo = 0;
@@ -307,13 +331,17 @@ class Duel {
       return;
     }
     if (this.phase === "outro") {
-      if (--this.wait === 0) {
+      this.wait--;
+      if (this.wait === 106 && this.winner !== -1) this.emit("slam", this.players[1 - this.winner]);
+      if (this.wait === 0) {
         if (this.players.some((p) => p.wins === 2)) this.phase = "done";
         else this.next();
       }
       return;
     }
     const [a, b] = this.players;
+    const ax = a.x,
+      bx = b.x;
     this.control(a, b, inputs[0]);
     this.control(
       b,
@@ -328,6 +356,8 @@ class Duel {
       left.x = clamp((a.x + b.x - 132) / 2, 85, 1063);
       right.x = left.x + 132;
     }
+    this.walk(a, ax);
+    this.walk(b, bx);
     // Alternate priority on ties.
     if (this.tick % 2) {
       this.strike(a, b);

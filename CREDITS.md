@@ -4,7 +4,7 @@ This game is an original implementation and ruleset created locally for this pro
 
 ## December 2026 beta
 
-Lukedaca with OpenAI Codex. The original Shadow Rift logo, cover, four fighter sheets and three stages in `art/` were generated for this game with OpenAI image generation. Both comparison screenshots are from actual gameplay. Barlow Condensed is bundled under the SIL OFL in `art/Barlow-License.txt`. Web Audio synthesizes the score and accents. The beta also plays the block, landing and two impact samples credited to Jordan Irwin below.
+Lukedaca with OpenAI Codex. The original Shadow Rift logo, cover, eight fighter sheets and three stages in `art/` were generated for this game with OpenAI image generation. Both comparison screenshots are from actual gameplay. Barlow Condensed is bundled under the SIL OFL in `art/Barlow-License.txt`. Web Audio synthesizes the score and accents. The beta also plays the block, landing and four impact samples credited to Jordan Irwin below.
 
 ## March 2026 classic edition
 

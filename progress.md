@@ -175,3 +175,8 @@ Original prompt: Vytvoř originální bojovou hru ve stylu mortal kombat, stáhn
 - Fixed dropped input during four frames of hit stop and Rei's dash range. Nine deterministic combat tests pass, including the three-hit chain and double-tap dash.
 - Chromium checks covered loss, retry, three tournament wins, practice, both local players, pause and the original build. Touch emulation covered solo, jump, kick, sound toggle and restart.
 - Published comparison copy in srovnani.html. Future playtesting should focus on physical touchscreen ergonomics and difficulty tuning.
+
+2026-12-20 — Movement and combat audio
+- Added twelve more drawn poses per character, distance-based strides, separate ground and air kicks, recovery, dash, recoil and knockout landing. Attack timing and damage stay unchanged.
+- Layered six local CC0 samples with synthesized air, resonances, stereo placement and a short reflection. Dash and footsteps now have separate simulation events.
+- Validated all 11 combat tests, browser tournament/rollback to menu, touch controls and 16 offline stereo effect renders plus silence on mute. Speaker/headphone listening and human playtesting remain outside the automated checks.

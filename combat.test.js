@@ -97,3 +97,40 @@ test("training replenishes and timeout tie replays", () => {
   v.play(133);
   assert.equal(v.round, 2);
 });
+test("step sounds follow distance and stop against the wall", () => {
+  const d = match(),
+    p = d.players[0],
+    events = [];
+  d.emit = (e, f) => {
+    if (f === p) events.push(e);
+  };
+  d.play(27, { axis: -1 });
+  assert.deepEqual(events, ["step", "step"]);
+  d.play(40, { axis: -1 });
+  assert.equal(p.x, 85);
+  assert.equal(p.walking, 0);
+  events.length = 0;
+  d.play(40, { axis: -1 });
+  assert.deepEqual(events, []);
+  d.play(1, { jump: true });
+  d.play(51);
+  assert.deepEqual(events, ["jump", "land"]);
+  assert.ok(p.landing);
+});
+test("windup, contact, freeze and knockout landing fire once each", () => {
+  const d = match(),
+    [p, b] = d.players,
+    events = [];
+  p.x = b.x - 175;
+  b.hp = 10;
+  d.emit = (e) => events.push([d.tick, e]);
+  d.play(1, { attack: "kick" });
+  d.play(65);
+  assert.deepEqual(events, [
+    [96, "swing"],
+    [104, "swish"],
+    [108, "hit"],
+    [108, "finish"],
+    [134, "slam"],
+  ]);
+});

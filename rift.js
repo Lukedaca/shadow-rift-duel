@@ -3,13 +3,20 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("duel"),
   ctx = canvas.getContext("2d");
 const art = {};
-const ready = Promise.all(
-  [...heroes.map((h) => h.id), ...stages.map((s) => s[0])].map((key) => {
-    const img = (art[key] = new Image());
-    img.src = "art/" + key + ".webp";
-    return img.decode();
-  }),
-).catch(() => false);
+// A match only needs the selected pair and arena. A browser may defer decode()
+// while no canvas frames are being painted, even after the image has loaded.
+const loading = {};
+function loadArt(key) {
+  if (loading[key]) return loading[key];
+  const img = (art[key] = new Image());
+  loading[key] = new Promise((resolve) => {
+    img.onload = () => resolve(img.naturalWidth > 0);
+    img.onerror = () => resolve(false);
+  });
+  img.src = "art/" + key + ".webp";
+  return loading[key];
+}
+for (const hero of heroes) loadArt(hero.id);
 const modes = { arcade: "Turnaj", solo: "Duel s AI", versus: "Dva hráči", practice: "Trénink" };
 let screen = "home",
   match = null,
@@ -21,8 +28,7 @@ let screen = "home",
   route = [],
   stage = 0;
 let muted = false,
-  audio,
-  master,
+  sound,
   beat = 0,
   clock = 0,
   manual = false,
@@ -41,45 +47,15 @@ function clear() {
   pressed.clear();
 }
 function unlock() {
-  if (!audio && window.AudioContext) {
-    audio = new AudioContext();
-    master = audio.createGain();
-    master.gain.value = muted ? 0 : 0.6;
-    master.connect(audio.destination);
-    for (const key of ["hit-light-a", "hit-heavy-b", "land", "block"]) {
-      fetch("assets/audio/runtime/sfx/" + key + ".wav")
-        .then((r) => r.arrayBuffer())
-        .then((b) => audio.decodeAudioData(b))
-        .then((buf) => (samples[key] = buf))
-        .catch(() => {});
-    }
+  if (!sound && window.AudioContext) {
+    sound = new ArenaSound(new AudioContext({ latencyHint: "interactive" }));
+    sound.mute(muted);
+    void sound.load();
   }
-  if (audio?.state === "suspended") audio.resume().catch(() => {});
+  if (sound?.ctx.state === "suspended") sound.ctx.resume().catch(() => {});
 }
-const samples = {};
-function tone(f, to, d, v = 0.2, type = "sine", delay = 0) {
-  if (!audio || muted) return;
-  const t = audio.currentTime + delay,
-    osc = audio.createOscillator(),
-    gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(f, t);
-  osc.frequency.exponentialRampToValueAtTime(to, t + d);
-  gain.gain.setValueAtTime(0.001, t);
-  gain.gain.exponentialRampToValueAtTime(v, t + 0.007);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + d);
-  osc.connect(gain);
-  gain.connect(master);
-  osc.start(t);
-  osc.stop(t + d);
-}
-function sample(key) {
-  if (!samples[key] || muted) return;
-  const node = audio.createBufferSource();
-  node.buffer = samples[key];
-  node.playbackRate.value = 0.83 + Math.random() * 0.19;
-  node.connect(master);
-  node.start();
+function tone(...args) {
+  sound?.tone(...args);
 }
 function music() {
   if (match.tick % 17 || match.freeze || match.phase !== "fight") return;
@@ -99,7 +75,7 @@ function soundLabel() {
 }
 function mute() {
   muted = !muted;
-  if (master) master.gain.value = muted ? 0 : 0.6;
+  sound?.mute(muted);
   soundLabel();
   if (!muted) tone(600, 800, 0.15);
 }
@@ -247,17 +223,20 @@ async function start(reset = true) {
     route = heroes.map((_, i) => i).filter((i) => i !== ids[0]);
   }
   show("loading", "<h2>Načítání arény</h2>");
-  const loaded = await ready;
+  const tour = mode === "arcade";
+  const pair = tour ? [ids[0], route[stage]] : ids;
+  const background = tour ? stage : arena;
+  const keys = pair.flatMap((id) => [heroes[id].id, heroes[id].id + "-motion"]);
+  const loaded = await Promise.all([...keys, stages[background][0]].map(loadArt));
   if (screen !== "loading") return;
-  if (!loaded) {
+  if (!loaded.every(Boolean)) {
     show("error", "<h2>Aréna se nenačetla</h2>" + btn("reload", "Načíst znovu"));
     return;
   }
-  const tour = mode === "arcade";
   match = new Duel(
-    tour ? [ids[0], route[stage]] : ids,
+    pair,
     mode,
-    tour ? stage : arena,
+    background,
     tour ? level * 0.8 + stage * 0.2 : level,
     effect,
   );
@@ -495,27 +474,29 @@ function banner(text) {
   tag = text;
   tagTime = 44;
 }
+function fighterX(p) {
+  if (!["outro", "done"].includes(match.phase) || match.winner !== 1 - p.side) return p.x;
+  const t = clamp((132 - match.wait) / 26, 0, 1);
+  const recoil = Math.min(96, p.dir > 0 ? p.x - 86 : 1194 - p.x) * (1 - (1 - t) ** 2);
+  return p.x - p.dir * recoil;
+}
 function effect(kind, p, data) {
-  const c = p && heroes[p.id].color;
+  sound?.play(kind, p, data);
   switch (kind) {
+    case "dash":
     case "jump":
     case "land":
-      particle(p.x, ground - 6, "#fbd9a7", 6);
-      if (kind === "land") sample("land");
-      else tone(100, 300, 0.13, 0.08);
+    case "slam":
+      particle(fighterX(p), ground - 6, "#fbd9a7", kind === "slam" ? 27 : 6);
+      if (kind === "slam") shake = 8;
       break;
     case "swing":
-      tone(300, 42, 0.16, 0.17, "triangle");
-      if (p.move === heroes[p.id].id) {
-        tone(65, 480, 0.3, 0.22, "triangle");
-        banner(heroes[p.id].ability);
-      }
+      if (p.move === heroes[p.id].id) banner(heroes[p.id].ability);
       break;
     case "warp":
     case "fire":
     case "quake":
-      particle(p.x, p.y - 140, c, 34);
-      tone(300, 25, 0.5, 0.5, "triangle");
+      particle(p.x, p.y - (kind === "quake" ? 15 : 140), heroes[p.id].color, 34);
       if (kind === "quake") shake = 10;
       break;
     case "parry":
@@ -528,55 +509,130 @@ function effect(kind, p, data) {
       particle(p.x - a.dir * 48, p.y - (p.guard ? 125 : 191), color, hit ? 43 : 24, a.dir);
       shake = hit ? (light ? 6 : 11) : 4;
       glint = hit ? 4 : 2;
-      tone(hit ? 135 : 480, hit ? 28 : 140, 0.25, 0.5);
-      sample(!hit ? "block" : light ? "hit-light-a" : "hit-heavy-b");
-      if (kind === "parry") {
-        banner("Odraženo");
-        tone(1100, 900, 0.5);
-      }
+      if (kind === "parry") banner("Odraženo");
       break;
     }
     case "empty":
       banner("Málo energie");
       break;
-    case "bell":
-      tone(680, 670, 0.85);
-      tone(1360, 1350, 0.72, 0.08);
-      break;
-    case "finish":
-      tone(100, 18, 1, 0.65);
-      tone(220, 32, 1.3, 0.28, "triangle", 0.1);
-      break;
   }
 }
+// Coordinates for the second sheet. Each frame has a pivot, so the support
+// foot stays planted as the torso leans or a leg extends past the body.
+const movement = [
+  [0, 0, 350, 371, 181],
+  [364, 0, 341, 370, 180],
+  [728, 0, 348, 369, 187],
+  [1090, 0, 358, 368, 179],
+  [0, 372, 346, 346, 178],
+  [348, 372, 370, 346, 183],
+  [730, 373, 347, 344, 174],
+  [1088, 372, 360, 346, 179],
+  [0, 722, 346, 364, 182],
+  [351, 722, 356, 364, 132],
+  [716, 722, 365, 364, 140],
+  [1083, 721, 365, 365, 184],
+];
+// Pixel baselines in the source art. Jump and launch frames use a virtual sole.
+const soles = [
+  [365, 361, 363, 359, 705, 691, 694, 700, 1076, 1076, 997, 1025],
+  [355, 354, 355, 354, 708, 704, 707, 707, 1077, 1076, 1007, 1040],
+  [356, 356, 356, 356, 699, 695, 697, 696, 1068, 1068, 993, 1035],
+  [351, 350, 351, 352, 703, 701, 705, 703, 1074, 1074, 991, 1005],
+];
+// Each pair gives a starting tick and sprite. The main strike lands on the
+// same simulation tick that opens the corresponding hit window.
+const animation = {
+  punch: [
+    [0, 4],
+    [4, 20],
+    [moves.punch.wind, 5],
+    [12, 20],
+    [16, 16],
+  ],
+  kick: [
+    [0, 16],
+    [4, 6],
+    [9, 21],
+    [moves.kick.wind, 7],
+    [21, 21],
+    [26, 6],
+    [30, 16],
+  ],
+  air: [
+    [0, 3],
+    [4, 21],
+    [moves.air.wind, 22],
+    [18, 3],
+    [22, 6],
+  ],
+  oni: [
+    [0, 18],
+    [6, 4],
+    [13, 20],
+    [moves.oni.wind, 8],
+    [30, 20],
+    [35, 16],
+  ],
+  kuro: [
+    [0, 16],
+    [5, 18],
+    [11, 17],
+    [15, 4],
+    [18, 20],
+    [moves.kuro.wind, 5],
+    [29, 20],
+    [34, 16],
+  ],
+  rei: [
+    [0, 18],
+    [6, 17],
+    [moves.rei.wind, 5],
+    [24, 20],
+    [28, 18],
+    [33, 16],
+  ],
+  tora: [
+    [0, 16],
+    [6, 11],
+    [17, 4],
+    [21, 20],
+    [moves.tora.wind, 18],
+    [36, 2],
+    [43, 16],
+  ],
+};
 function frame(p) {
+  if (match.phase === "intro" && match.tick < 24) return match.tick < 13 ? 1 : 16;
   if (match.phase === "outro" || match.phase === "done") {
     if (match.winner === -1) return 0;
-    if (match.winner === p.side) return match.wait > 107 ? 0 : 11;
-    return match.wait > 106 ? 9 : 10;
+    if (match.winner === p.side) return match.wait > 118 ? 16 : match.wait > 102 ? 0 : 11;
+    return match.wait > 126 ? 9 : match.wait > 106 ? 23 : 10;
   }
-  if (p.stun) return 9;
-  if (p.dash) return p.dash > 2 ? 3 : 2;
-  if (p.guard || p.block) return 2;
-  const a = p.age;
-  switch (p.move) {
-    case "punch":
-      return a < 5 ? 4 : a < 15 ? 5 : 1;
-    case "kick":
-      return a < 5 ? 4 : a < 12 ? 6 : a < 24 ? 7 : a < 30 ? 6 : 0;
-    case "air":
-      return a < 5 ? 3 : a < 18 ? 7 : 3;
-    case "oni":
-      return a < 8 ? 2 : a < 16 ? 4 : a < 33 ? 8 : 1;
-    case "kuro":
-      return a < 11 ? 2 : a < 19 ? 4 : a < 34 ? 5 : 1;
-    case "rei":
-      return a < 6 ? 2 : a < 10 ? 3 : a < 28 ? 5 : 1;
-    case "tora":
-      return a < 13 ? 11 : a < 22 ? 4 : a < 37 ? 8 : 2;
+  if (p.stun) {
+    if (p.y < ground && p.stun > 9) return 23;
+    return p.stagger === "punch" || p.stun <= 6 ? 19 : 9;
   }
-  if (p.y < ground) return p.vy < -13 ? 6 : 3;
-  return p.walking ? [0, 1, 6, 1][Math.floor(match.tick / 5) % 4] : 0;
+  if (p.dash) return p.dash > 1 ? 17 : 18;
+  if (p.block || p.guard) return p.block || p.guard > 2 ? 2 : 16;
+  if (p.move === "air" && p.y === ground) {
+    if (p.age < 18) return p.age < moves.air.wind ? 21 : 7;
+    return p.landing > 3 ? 18 : 16;
+  }
+  if (p.move) {
+    const sequence = animation[p.move];
+    for (let n = sequence.length - 1; n >= 0; n--) {
+      if (p.age >= sequence[n][0]) return sequence[n][1];
+    }
+  }
+  if (p.y < ground) return p.vy < -13 ? 6 : p.vy < 11 ? 3 : 6;
+  if (p.landing) return p.landing > 3 ? 18 : 16;
+  if (p.walking) {
+    const step = Math.floor(p.stride);
+    return 12 + (p.walking === p.dir ? step : (4 - step) % 4);
+  }
+  const breath = (match.tick + 29 * p.side) % 104;
+  return breath >= 68 && breath < 92 ? 16 : 0;
 }
 function glow(x, y, r, color, strength = 1) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -613,19 +669,22 @@ function orb(x, y, c, dir) {
 }
 function drawFighter(p, trail = false) {
   const h = heroes[p.id],
-    i = trail ? p.sprite : frame(p),
-    [x, y, w, height, pivot, foot] = frames[i];
-  const wave = Math.sin((match.tick + p.side * 28) * 0.105);
+    i = trail ? p.sprite : frame(p);
+  const extended = i >= 12;
+  const [x, y, w, height, pivot, base] = extended ? movement[i - 12] : frames[i];
+  const foot = extended ? soles[p.id][i - 12] - y : base;
   const end = match.phase === "outro" || match.phase === "done";
   const fall = end && match.winner >= 0 && match.winner !== p.side;
-  const floor = end ? ground : p.y;
-  const rise = fall && i === 9 ? Math.sin(((132 - match.wait) * Math.PI) / 27) * 77 : 0;
-  const stride = p.walking && !p.move && !p.stun ? Math.abs(Math.sin(match.tick * 0.157)) * 9 : 0;
-  const scale = [0.89, 0.83, 0.98, 0.89][p.id];
+  const elapsed = end ? 132 - match.wait : 0;
+  // Continue from the actual height of the last hit. A short bounce follows contact.
+  const t = Math.min(1, elapsed / 26);
+  const bounce = elapsed >= 26 && elapsed < 35 ? Math.sin(((elapsed - 26) * Math.PI) / 9) * 9 : 0;
+  const rise = fall ? 4 * t * (1 - t) * 89 + bounce : 0;
+  const floor = end ? p.y + (ground - p.y) * t * t : p.y;
+  const scale = [0.89, 0.83, 0.98, 0.89][p.id] * (i >= 12 && i <= 15 ? 0.965 : 1);
   ctx.save();
-  ctx.translate(p.x, floor - rise - stride);
+  ctx.translate(fighterX(p), floor - rise);
   ctx.scale(p.dir, 1);
-  if (i === 9 && fall) ctx.rotate(-0.021 * (132 - match.wait));
   if (!end && !trail) {
     if (p.move === h.id) {
       glow(0, -153, 222, h.color, 0.56);
@@ -650,10 +709,10 @@ function drawFighter(p, trail = false) {
       ctx.stroke();
       glow(109, -127, 83, "#59d9ff", 0.36);
     }
-    if ([5, 7, 8].includes(i)) {
-      const angle = i === 7 ? -0.37 : -0.09;
+    if ([5, 7, 8, 22].includes(i)) {
+      const angle = i === 7 ? -0.37 : i === 22 ? 0.65 : -0.09;
       ctx.save();
-      ctx.translate(15, -139);
+      ctx.translate(15, i === 22 ? -97 : -139);
       ctx.rotate(angle);
       for (let j = 0; j < 4; j++) {
         ctx.strokeStyle = j === 1 ? "#ffedcc" : h.color;
@@ -671,18 +730,31 @@ function drawFighter(p, trail = false) {
     ctx.globalAlpha = p.life * 0.037;
     ctx.globalCompositeOperation = "lighter";
   }
-  if (i === 0 && !end) ctx.scale(1, 1 + wave * 0.012);
-  if (i === 10) ctx.translate(0, -4);
   const off = i === 5 ? 24 : i === 7 ? 16 : i === 8 ? 22 : 0;
   ctx.save();
   // Trim neighbouring cells on the irregular last row.
-  if (i === 9 || i === 10) {
+  if (i === 9) {
+    // The neighbouring KO pose starts below the knee, at the lower right.
     ctx.beginPath();
-    if (i === 9) ctx.rect(-pivot * scale, -foot * scale, 303 * scale, height * scale);
-    else ctx.rect((p.id === 3 ? 4 : 18) * scale - pivot * scale, -foot * scale, 420 * scale, height * scale);
+    ctx.rect(-pivot * scale, -foot * scale, w * scale, 251 * scale);
+    ctx.rect(-pivot * scale, (251 - foot) * scale, 303 * scale, (height - 251) * scale);
+    ctx.clip();
+  } else if (i === 10) {
+    ctx.beginPath();
+    ctx.rect((p.id === 3 ? 4 : 18) * scale - pivot * scale, -foot * scale, 420 * scale, height * scale);
     ctx.clip();
   }
-  ctx.drawImage(art[h.id], x, y, w, height, off - pivot * scale, -foot * scale, w * scale, height * scale);
+  ctx.drawImage(
+    art[extended ? h.id + "-motion" : h.id],
+    x,
+    y,
+    w,
+    height,
+    off - pivot * scale,
+    -foot * scale,
+    w * scale,
+    height * scale,
+  );
   ctx.restore();
   if (!end && !trail && p.flash > 0) glow(0, -180, 160, "#fff4d8", p.flash / 7);
   if (!end && !trail && p.move === h.id && p.age < moves[p.move].wind)
@@ -821,7 +893,7 @@ function draw() {
   embers(1280, 720, match.arena);
   for (const p of match.players) {
     ctx.save();
-    ctx.translate(p.x, ground);
+    ctx.translate(fighterX(p), ground);
     ctx.scale(1, 0.15);
     ctx.fillStyle = "#06030ac4";
     ctx.beginPath();
